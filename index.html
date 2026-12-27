@@ -46,8 +46,8 @@
           </label>
 
           <label class="field">
-            <span>Thời gian (cột B)</span>
-            <input id="timeInput" type="time" />
+            <span>Thời gian (cột B, 00:00 – 23:59)</span>
+            <input id="timeInput" type="time" min="00:00" max="23:59" step="60" required />
           </label>
 
           <label class="field">
@@ -104,6 +104,7 @@
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbwmBNV_6Paq4Ds3FuxVMorPcrD73TSjhWAKiiIHLXpwUraRt9LHndPbV6m0Z25GQ8vj/exec';
     const CACHE_KEY = 'eco_track_db_sheet_v2';
+    const TIME_REGEX = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
     let items = JSON.parse(localStorage.getItem(CACHE_KEY) || '[]');
     let reasonChart = null;
@@ -125,6 +126,15 @@
     const groupedList = document.getElementById('groupedList');
 
     const formatVND = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)) + 'đ';
+
+    function normalizeTime(value) {
+      const raw = String(value || '').trim();
+      const match = raw.match(/^(\d{1,2}):(\d{2})/);
+      if (!match) return '00:00';
+      const h = Math.min(23, Math.max(0, Number(match[1])));
+      const m = Math.min(59, Math.max(0, Number(match[2])));
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
 
     function groupByDate(list) {
       const map = new Map();
@@ -185,7 +195,7 @@
           <div class="tx-item">
             <div class="tx-meta">
               <strong>${escapeHtml(r.category || 'Khoản chi')}</strong>
-              <span>${r.time ? escapeHtml(r.time) + ' • ' : ''}${escapeHtml(r.note || 'Không có ghi chú')}</span>
+              <span>${r.time ? escapeHtml(normalizeTime(r.time)) + ' • ' : ''}${escapeHtml(r.note || 'Không có ghi chú')}</span>
             </div>
             <div class="tx-right">
               <span class="amount expense">${formatVND(r.amount)}</span>
@@ -262,7 +272,7 @@
         if (Array.isArray(rows)) {
           items = rows.map((r) => ({
             date: r.date || '',
-            time: r.time || '',
+            time: r.time ? normalizeTime(r.time) : '',
             category: r.category || '',
             amount: Number(r.amount) || 0,
             note: r.note || ''
@@ -280,11 +290,24 @@
       amountPreview.textContent = 'Xem trước: ' + formatVND(amountInput.value);
     });
 
+    timeInput.addEventListener('change', () => {
+      if (timeInput.value) {
+        timeInput.value = normalizeTime(timeInput.value);
+      }
+    });
+
     txForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const normalizedTime = normalizeTime(timeInput.value);
+      if (!TIME_REGEX.test(normalizedTime)) {
+        syncStatus.textContent = 'Thời gian phải nằm trong khoảng 00:00 đến 23:59.';
+        return;
+      }
+      timeInput.value = normalizedTime;
+
       const payload = {
         date: dateInput.value.trim(),
-        time: timeInput.value.trim(),
+        time: normalizedTime,
         category: reasonInput.value.trim(),
         amount: Number(amountInput.value) || 0,
         note: noteInput.value.trim()
@@ -325,7 +348,7 @@
     });
 
     const now = new Date();
-    timeInput.value = now.toTimeString().slice(0, 5);
+    timeInput.value = normalizeTime(now.toTimeString().slice(0, 5));
     renderAll();
     loadFromSheet();
   </script>
