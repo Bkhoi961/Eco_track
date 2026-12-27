@@ -98,27 +98,6 @@ body {
   gap: 12px;
 }
 
-.type-toggle {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.toggle-btn {
-  padding: 9px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: #f8fafc;
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.toggle-btn.active {
-  background: var(--primary);
-  color: #fff;
-  border-color: var(--primary);
-}
-
 .field {
   display: grid;
   gap: 6px;
@@ -167,13 +146,13 @@ body {
   border: 1px solid #fecaca;
 }
 
-.hidden {
-  display: none;
-}
-
 .chart-wrap {
   height: 290px;
   position: relative;
+}
+
+.chart-wrap-sm {
+  height: 230px;
 }
 
 .history-header {
@@ -192,9 +171,27 @@ body {
 }
 
 .tx-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.day-group {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.day-group-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.day-group-list {
   display: grid;
   gap: 8px;
 }
@@ -204,7 +201,7 @@ body {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 12px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
   flex-wrap: wrap;
@@ -224,20 +221,6 @@ body {
 
 .amount {
   font-weight: 700;
-}
-
-.btn-mini {
-  padding: 5px 9px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: #fff;
-  cursor: pointer;
-  font-size: 0.82rem;
-}
-
-.btn-mini.danger {
-  color: var(--expense);
-  border-color: #fecaca;
 }
 
 .empty {
