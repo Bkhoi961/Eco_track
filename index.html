@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Eco_track - Quản lý Chi tiêu</title>
+  <title>Eco_track - Lịch Chi tiêu (DB_Eco_track)</title>
   <link rel="stylesheet" href="./style.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
@@ -11,252 +11,290 @@
   <div class="app-container">
     <header class="app-header">
       <div>
-        <h1>Quản lý Chi tiêu</h1>
-        <p class="subtitle" id="syncStatus">Đang kết nối Google Sheet...</p>
+        <h1>Eco_track</h1>
+        <p class="subtitle" id="syncStatus">Đang đồng bộ với Trang tính1...</p>
       </div>
       <div class="form-actions">
-        <button id="reloadSheetBtn" class="btn btn-ghost" type="button">Đồng bộ Sheet</button>
-        <button id="resetAllBtn" class="btn btn-danger-outline" type="button">Xóa bộ nhớ tạm</button>
+        <button id="reloadSheetBtn" class="btn btn-ghost" type="button">Tải lại Sheet</button>
+        <button id="clearCacheBtn" class="btn btn-danger-outline" type="button">Xóa cache</button>
       </div>
     </header>
 
-    <section class="summary-grid" aria-label="Tổng quan">
+    <section class="summary-grid" aria-label="Tổng quan chi tiêu">
       <div class="card summary-card">
-        <span class="label">Số dư hiện tại</span>
-        <strong id="balanceValue" class="value">0 ₫</strong>
+        <span class="label">Tổng chi tiêu</span>
+        <strong id="totalExpense" class="value expense">0đ</strong>
       </div>
       <div class="card summary-card">
-        <span class="label">Tổng thu</span>
-        <strong id="incomeValue" class="value income">0 ₫</strong>
+        <span class="label">Số khoản chi</span>
+        <strong id="totalCount" class="value">0</strong>
       </div>
       <div class="card summary-card">
-        <span class="label">Tổng chi</span>
-        <strong id="expenseValue" class="value expense">0 ₫</strong>
+        <span class="label">Trung bình / ngày</span>
+        <strong id="avgPerDay" class="value">0đ</strong>
       </div>
     </section>
 
     <main class="main-grid">
       <section class="card">
-        <h2 id="formTitle">Thêm giao dịch</h2>
+        <h2>Thêm khoản chi vào Sheet</h2>
         <form id="txForm" class="tx-form">
-          <div class="type-toggle" role="group" aria-label="Loại giao dịch">
-            <button type="button" class="toggle-btn active" data-type="expense">Chi tiêu</button>
-            <button type="button" class="toggle-btn" data-type="income">Thu nhập</button>
-          </div>
-
           <label class="field">
-            <span>Số tiền (VNĐ)</span>
-            <input id="amountInput" type="number" min="1" step="1000" placeholder="Ví dụ: 30000" required />
+            <span>Ngày (khớp cột A)</span>
+            <input id="dateInput" type="text" list="dateSuggestions" placeholder="Ví dụ: Thứ 2 (28/12) hoặc 2026-12-27" required />
+            <datalist id="dateSuggestions"></datalist>
           </label>
 
           <label class="field">
-            <span>Lý do / Danh mục</span>
-            <input id="categoryInput" type="text" list="categorySuggestions" placeholder="Ví dụ: Ăn cơm trưa, Đổ xăng..." required />
-            <datalist id="categorySuggestions">
-              <option value="Ăn uống"></option>
-              <option value="Di chuyển"></option>
-              <option value="Học tập"></option>
-              <option value="Giải trí"></option>
-              <option value="Lương"></option>
-              <option value="Học bổng"></option>
-            </datalist>
-          </label>
-
-          <label class="field">
-            <span>Ngày</span>
-            <input id="dateInput" type="date" required />
-          </label>
-
-          <label class="field">
-            <span>Thời gian</span>
+            <span>Thời gian (cột B)</span>
             <input id="timeInput" type="time" />
           </label>
 
           <label class="field">
-            <span>Ghi chú</span>
+            <span>Lý do / Khoản chi (cột C)</span>
+            <input id="reasonInput" type="text" placeholder="Ví dụ: Ăn cơm trưa, Đổ xăng..." required />
+          </label>
+
+          <label class="field">
+            <span>Số tiền (cột D)</span>
+            <input id="amountInput" type="number" min="1000" step="1000" placeholder="Ví dụ: 30000" required />
+            <small class="subtitle" id="amountPreview">Xem trước: 0đ</small>
+          </label>
+
+          <label class="field">
+            <span>Ghi chú (cột E)</span>
             <input id="noteInput" type="text" placeholder="Ghi chú thêm..." />
           </label>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary" id="submitBtn">Lưu &amp; gửi lên Sheet</button>
+            <button type="submit" class="btn btn-primary" id="submitBtn">Ghi thêm dòng vào Sheet</button>
           </div>
         </form>
       </section>
 
       <section class="card">
-        <h2>Biểu đồ chi tiêu</h2>
+        <h2>Thống kê theo lý do / khoản chi</h2>
         <div class="chart-wrap">
-          <canvas id="expenseChart"></canvas>
+          <canvas id="reasonChart"></canvas>
         </div>
       </section>
     </main>
 
+    <section class="card">
+      <h2>Chi tiêu theo từng ngày</h2>
+      <div class="chart-wrap chart-wrap-sm">
+        <canvas id="dayChart"></canvas>
+      </div>
+    </section>
+
     <section class="card history-section">
       <div class="history-header">
-        <h2>Lịch sử giao dịch</h2>
+        <h2>Nhật ký chi tiêu theo ngày</h2>
         <div class="filters">
-          <input id="searchInput" type="search" placeholder="Tìm ghi chú / lý do..." />
-          <select id="filterType">
-            <option value="all">Tất cả loại</option>
-            <option value="expense">Chỉ chi tiêu</option>
-            <option value="income">Chỉ thu nhập</option>
+          <input id="searchInput" type="search" placeholder="Tìm lý do hoặc ghi chú..." />
+          <select id="filterDay">
+            <option value="all">Tất cả ngày</option>
           </select>
         </div>
       </div>
-      <ul id="txList" class="tx-list"></ul>
+      <div id="groupedList" class="tx-list"></div>
     </section>
   </div>
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbwmBNV_6Paq4Ds3FuxVMorPcrD73TSjhWAKiiIHLXpwUraRt9LHndPbV6m0Z25GQ8vj/exec';
-    const STORAGE_KEY = 'eco_track_sheet_cache_v1';
+    const CACHE_KEY = 'eco_track_db_sheet_v2';
 
-    let transactions = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    let currentType = 'expense';
-    let chartInstance = null;
+    let items = JSON.parse(localStorage.getItem(CACHE_KEY) || '[]');
+    let reasonChart = null;
+    let dayChart = null;
 
     const syncStatus = document.getElementById('syncStatus');
     const reloadSheetBtn = document.getElementById('reloadSheetBtn');
+    const clearCacheBtn = document.getElementById('clearCacheBtn');
     const txForm = document.getElementById('txForm');
-    const amountInput = document.getElementById('amountInput');
-    const categoryInput = document.getElementById('categoryInput');
     const dateInput = document.getElementById('dateInput');
+    const dateSuggestions = document.getElementById('dateSuggestions');
     const timeInput = document.getElementById('timeInput');
+    const reasonInput = document.getElementById('reasonInput');
+    const amountInput = document.getElementById('amountInput');
+    const amountPreview = document.getElementById('amountPreview');
     const noteInput = document.getElementById('noteInput');
-    const txList = document.getElementById('txList');
     const searchInput = document.getElementById('searchInput');
-    const filterType = document.getElementById('filterType');
-    const resetAllBtn = document.getElementById('resetAllBtn');
+    const filterDay = document.getElementById('filterDay');
+    const groupedList = document.getElementById('groupedList');
 
-    const formatVND = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' ₫';
+    const formatVND = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)) + 'đ';
 
-    function setType(type) {
-      currentType = type;
-      document.querySelectorAll('.toggle-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.type === type);
-      });
+    function groupByDate(list) {
+      const map = new Map();
+      for (const item of list) {
+        const day = (item.date || 'Chưa rõ ngày').trim();
+        if (!map.has(day)) map.set(day, []);
+        map.get(day).push(item);
+      }
+      return map;
     }
 
-    function saveCacheAndRender() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
-      renderSummary();
-      renderList();
-      renderChart();
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function syncDayFilters() {
+      const days = [...new Set(items.map((i) => (i.date || '').trim()).filter(Boolean))];
+      const current = filterDay.value;
+      filterDay.innerHTML = '<option value="all">Tất cả ngày</option>' +
+        days.map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+      if (days.includes(current)) filterDay.value = current;
+
+      dateSuggestions.innerHTML = days.map((d) => `<option value="${escapeHtml(d)}"></option>`).join('');
     }
 
     function renderSummary() {
-      const income = transactions.filter((t) => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-      const expense = transactions.filter((t) => t.type !== 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
-      document.getElementById('incomeValue').textContent = formatVND(income);
-      document.getElementById('expenseValue').textContent = formatVND(expense);
-      document.getElementById('balanceValue').textContent = formatVND(income - expense);
+      const total = items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+      const dayGroups = groupByDate(items);
+      const dayCount = dayGroups.size || 1;
+
+      document.getElementById('totalExpense').textContent = formatVND(total);
+      document.getElementById('totalCount').textContent = String(items.length);
+      document.getElementById('avgPerDay').textContent = formatVND(total / dayCount);
     }
 
-    function renderList() {
+    function renderGroupedList() {
       const q = searchInput.value.trim().toLowerCase();
-      const ft = filterType.value;
-      const filtered = transactions.filter((t) => {
-        const type = t.type === 'income' ? 'income' : 'expense';
-        const matchType = ft === 'all' || type === ft;
-        const text = `${t.category || ''} ${t.note || ''} ${t.date || ''}`.toLowerCase();
-        const matchText = !q || text.includes(q);
-        return matchType && matchText;
+      const selectedDay = filterDay.value;
+
+      const filtered = items.filter((i) => {
+        const day = (i.date || 'Chưa rõ ngày').trim();
+        const matchDay = selectedDay === 'all' || day === selectedDay;
+        const text = `${i.category || ''} ${i.note || ''} ${day}`.toLowerCase();
+        return matchDay && (!q || text.includes(q));
       });
 
       if (!filtered.length) {
-        txList.innerHTML = '<li class="empty">Chưa có giao dịch phù hợp.</li>';
+        groupedList.innerHTML = '<div class="empty">Không có khoản chi phù hợp.</div>';
         return;
       }
 
-      txList.innerHTML = filtered
-        .map((t) => {
-          const isIncome = t.type === 'income';
-          return `
-            <li class="tx-item">
-              <div class="tx-meta">
-                <strong>${t.category || 'Khoản mục'}</strong>
-                <span>${t.date || ''}${t.time ? ' • ' + t.time : ''}${t.note ? ' • ' + t.note : ''}</span>
-              </div>
-              <div class="tx-right">
-                <span class="amount ${isIncome ? 'income' : 'expense'}">${isIncome ? '+' : '-'}${formatVND(t.amount)}</span>
-              </div>
-            </li>
-          `;
-        })
-        .join('');
+      const groups = groupByDate(filtered);
+      groupedList.innerHTML = [...groups.entries()].map(([day, rows]) => {
+        const dayTotal = rows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+        const rowsHtml = rows.map((r) => `
+          <div class="tx-item">
+            <div class="tx-meta">
+              <strong>${escapeHtml(r.category || 'Khoản chi')}</strong>
+              <span>${r.time ? escapeHtml(r.time) + ' • ' : ''}${escapeHtml(r.note || 'Không có ghi chú')}</span>
+            </div>
+            <div class="tx-right">
+              <span class="amount expense">${formatVND(r.amount)}</span>
+            </div>
+          </div>
+        `).join('');
+
+        return `
+          <div class="day-group">
+            <div class="day-group-header">
+              <strong>${escapeHtml(day)}</strong>
+              <span class="amount expense">${formatVND(dayTotal)}</span>
+            </div>
+            <div class="day-group-list">${rowsHtml}</div>
+          </div>
+        `;
+      }).join('');
     }
 
-    function renderChart() {
-      const totals = {};
-      transactions
-        .filter((t) => t.type !== 'income')
-        .forEach((t) => {
-          const key = (t.category || 'Khác').trim();
-          totals[key] = (totals[key] || 0) + (Number(t.amount) || 0);
-        });
+    function renderCharts() {
+      const reasonTotals = {};
+      for (const i of items) {
+        const key = (i.category || 'Khác').trim();
+        reasonTotals[key] = (reasonTotals[key] || 0) + (Number(i.amount) || 0);
+      }
 
-      const labels = Object.keys(totals);
-      const data = Object.values(totals);
-      const ctx = document.getElementById('expenseChart').getContext('2d');
-
-      if (chartInstance) chartInstance.destroy();
-      chartInstance = new Chart(ctx, {
+      const rLabels = Object.keys(reasonTotals);
+      const rData = Object.values(reasonTotals);
+      if (reasonChart) reasonChart.destroy();
+      reasonChart = new Chart(document.getElementById('reasonChart').getContext('2d'), {
         type: 'doughnut',
         data: {
-          labels: labels.length ? labels : ['Chưa có chi tiêu'],
+          labels: rLabels.length ? rLabels : ['Chưa có dữ liệu'],
           datasets: [{
-            data: data.length ? data : [1],
-            backgroundColor: ['#ef4444', '#f59e0b', '#3b82f6', '#10b981', '#8b5cf6', '#64748b']
+            data: rData.length ? rData : [1],
+            backgroundColor: ['#ef4444', '#f59e0b', '#3b82f6', '#10b981', '#8b5cf6', '#06b6d4', '#64748b']
           }]
         },
         options: { responsive: true, maintainAspectRatio: false }
       });
+
+      const dayGroups = groupByDate(items);
+      const dLabels = [...dayGroups.keys()];
+      const dData = dLabels.map((d) => dayGroups.get(d).reduce((s, r) => s + (Number(r.amount) || 0), 0));
+      if (dayChart) dayChart.destroy();
+      dayChart = new Chart(document.getElementById('dayChart').getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: dLabels.length ? dLabels : ['Chưa có dữ liệu'],
+          datasets: [{
+            label: 'Chi tiêu (đ)',
+            data: dData.length ? dData : [0],
+            backgroundColor: '#2563eb',
+            borderRadius: 6
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
     }
 
-    async function fetchFromSheet() {
-      syncStatus.textContent = 'Đang tải dữ liệu từ Google Sheet...';
+    function renderAll() {
+      syncDayFilters();
+      renderSummary();
+      renderGroupedList();
+      renderCharts();
+    }
+
+    async function loadFromSheet() {
+      syncStatus.textContent = 'Đang tải dữ liệu từ DB_Eco_track...';
       try {
         const res = await fetch(API_URL, { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const rows = await res.json();
         if (Array.isArray(rows)) {
-          transactions = rows.map((r, idx) => ({
-            id: r.row || idx + 1,
+          items = rows.map((r) => ({
             date: r.date || '',
             time: r.time || '',
             category: r.category || '',
             amount: Number(r.amount) || 0,
-            note: r.note || '',
-            type: r.type === 'income' ? 'income' : 'expense'
+            note: r.note || ''
           }));
-          saveCacheAndRender();
-          syncStatus.textContent = `Đã đồng bộ ${transactions.length} dòng từ DB_Eco_track`;
+          localStorage.setItem(CACHE_KEY, JSON.stringify(items));
+          syncStatus.textContent = `Đã đồng bộ ${items.length} khoản chi từ Trang tính1`;
         }
-      } catch (err) {
-        syncStatus.textContent = 'Không tải được Sheet (đang dùng bộ nhớ tạm).';
-        renderSummary();
-        renderList();
-        renderChart();
+      } catch (e) {
+        syncStatus.textContent = 'Không kết nối được Sheet, đang hiển thị cache.';
       }
+      renderAll();
     }
+
+    amountInput.addEventListener('input', () => {
+      amountPreview.textContent = 'Xem trước: ' + formatVND(amountInput.value);
+    });
 
     txForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const amount = Number(amountInput.value);
-      if (!amount || amount <= 0) return;
-
       const payload = {
-        date: dateInput.value,
-        time: timeInput.value,
-        category: categoryInput.value.trim(),
-        amount,
-        note: noteInput.value.trim(),
-        type: currentType
+        date: dateInput.value.trim(),
+        time: timeInput.value.trim(),
+        category: reasonInput.value.trim(),
+        amount: Number(amountInput.value) || 0,
+        note: noteInput.value.trim()
       };
+      if (!payload.date || !payload.category || payload.amount <= 0) return;
 
-      transactions.unshift({ id: Date.now(), ...payload });
-      saveCacheAndRender();
-      syncStatus.textContent = 'Đang gửi giao dịch lên Google Sheet...';
+      items.push(payload);
+      localStorage.setItem(CACHE_KEY, JSON.stringify(items));
+      renderAll();
+      syncStatus.textContent = 'Đang ghi thêm dòng vào Google Sheet...';
 
       try {
         await fetch(API_URL, {
@@ -265,36 +303,31 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ action: 'add', data: payload })
         });
-        syncStatus.textContent = 'Đã gửi lên Sheet. Bấm "Đồng bộ Sheet" để xác nhận.';
+        syncStatus.textContent = 'Đã gửi lên Sheet. Bấm "Tải lại Sheet" sau vài giây để kiểm tra.';
       } catch (_) {
-        syncStatus.textContent = 'Đã lưu tạm trên máy, gửi Sheet chưa thành công.';
+        syncStatus.textContent = 'Đã lưu tạm ở cache, gửi Sheet thất bại.';
       }
 
-      txForm.reset();
-      dateInput.value = new Date().toISOString().slice(0, 10);
-      setType(currentType);
+      reasonInput.value = '';
+      amountInput.value = '';
+      noteInput.value = '';
+      amountPreview.textContent = 'Xem trước: 0đ';
     });
 
-    document.querySelectorAll('.toggle-btn').forEach((btn) => {
-      btn.addEventListener('click', () => setType(btn.dataset.type));
+    reloadSheetBtn.addEventListener('click', loadFromSheet);
+    searchInput.addEventListener('input', renderGroupedList);
+    filterDay.addEventListener('change', renderGroupedList);
+    clearCacheBtn.addEventListener('click', () => {
+      localStorage.removeItem(CACHE_KEY);
+      items = [];
+      renderAll();
+      syncStatus.textContent = 'Đã xóa cache cục bộ.';
     });
 
-    reloadSheetBtn.addEventListener('click', fetchFromSheet);
-    searchInput.addEventListener('input', renderList);
-    filterType.addEventListener('change', renderList);
-    resetAllBtn.addEventListener('click', () => {
-      if (confirm('Xóa bộ nhớ tạm trên trình duyệt? (Dữ liệu trong Google Sheet không bị xóa)')) {
-        transactions = [];
-        saveCacheAndRender();
-      }
-    });
-
-    dateInput.value = new Date().toISOString().slice(0, 10);
-    setType('expense');
-    renderSummary();
-    renderList();
-    renderChart();
-    fetchFromSheet();
+    const now = new Date();
+    timeInput.value = now.toTimeString().slice(0, 5);
+    renderAll();
+    loadFromSheet();
   </script>
 </body>
 </html>
