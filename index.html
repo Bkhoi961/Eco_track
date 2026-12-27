@@ -45,10 +45,21 @@
             <datalist id="dateSuggestions"></datalist>
           </label>
 
-          <label class="field">
-            <span>Thời gian (cột B, 00:00 – 23:59)</span>
-            <input id="timeInput" type="time" min="00:00" max="23:59" step="60" required />
-          </label>
+          <div class="field">
+            <span>Thời gian (cột B, 24h: 00:00 – 23:59)</span>
+            <div class="time-24h-row">
+              <select id="hourSelect" aria-label="Giờ (00-23)"></select>
+              <span class="time-sep">:</span>
+              <select id="minuteSelect" aria-label="Phút (00-59)"></select>
+            </div>
+            <div class="quick-times">
+              <button type="button" class="chip-btn" data-time="07:30">07:30</button>
+              <button type="button" class="chip-btn" data-time="11:30">11:30</button>
+              <button type="button" class="chip-btn" data-time="18:00">18:00</button>
+              <button type="button" class="chip-btn" data-time="20:30">20:30</button>
+              <button type="button" class="chip-btn" id="nowTimeBtn">Hiện tại</button>
+            </div>
+          </div>
 
           <label class="field">
             <span>Lý do / Khoản chi (cột C)</span>
@@ -104,7 +115,6 @@
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbwmBNV_6Paq4Ds3FuxVMorPcrD73TSjhWAKiiIHLXpwUraRt9LHndPbV6m0Z25GQ8vj/exec';
     const CACHE_KEY = 'eco_track_db_sheet_v2';
-    const TIME_REGEX = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
     let items = JSON.parse(localStorage.getItem(CACHE_KEY) || '[]');
     let reasonChart = null;
@@ -116,7 +126,9 @@
     const txForm = document.getElementById('txForm');
     const dateInput = document.getElementById('dateInput');
     const dateSuggestions = document.getElementById('dateSuggestions');
-    const timeInput = document.getElementById('timeInput');
+    const hourSelect = document.getElementById('hourSelect');
+    const minuteSelect = document.getElementById('minuteSelect');
+    const nowTimeBtn = document.getElementById('nowTimeBtn');
     const reasonInput = document.getElementById('reasonInput');
     const amountInput = document.getElementById('amountInput');
     const amountPreview = document.getElementById('amountPreview');
@@ -127,6 +139,18 @@
 
     const formatVND = (n) => new Intl.NumberFormat('vi-VN').format(Math.round(Number(n) || 0)) + 'đ';
 
+    function initTimeSelects() {
+      hourSelect.innerHTML = Array.from({ length: 24 }, (_, h) => {
+        const v = String(h).padStart(2, '0');
+        return `<option value="${v}">${v}h</option>`;
+      }).join('');
+
+      minuteSelect.innerHTML = Array.from({ length: 60 }, (_, m) => {
+        const v = String(m).padStart(2, '0');
+        return `<option value="${v}">${v}p</option>`;
+      }).join('');
+    }
+
     function normalizeTime(value) {
       const raw = String(value || '').trim();
       const match = raw.match(/^(\d{1,2}):(\d{2})/);
@@ -134,6 +158,16 @@
       const h = Math.min(23, Math.max(0, Number(match[1])));
       const m = Math.min(59, Math.max(0, Number(match[2])));
       return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+
+    function setTimeValue(hhmm) {
+      const [h, m] = normalizeTime(hhmm).split(':');
+      hourSelect.value = h;
+      minuteSelect.value = m;
+    }
+
+    function getTimeValue() {
+      return `${hourSelect.value}:${minuteSelect.value}`;
     }
 
     function groupByDate(list) {
@@ -290,24 +324,21 @@
       amountPreview.textContent = 'Xem trước: ' + formatVND(amountInput.value);
     });
 
-    timeInput.addEventListener('change', () => {
-      if (timeInput.value) {
-        timeInput.value = normalizeTime(timeInput.value);
-      }
+    document.querySelectorAll('.chip-btn[data-time]').forEach((btn) => {
+      btn.addEventListener('click', () => setTimeValue(btn.dataset.time));
+    });
+
+    nowTimeBtn.addEventListener('click', () => {
+      const now = new Date();
+      setTimeValue(now.toTimeString().slice(0, 5));
     });
 
     txForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const normalizedTime = normalizeTime(timeInput.value);
-      if (!TIME_REGEX.test(normalizedTime)) {
-        syncStatus.textContent = 'Thời gian phải nằm trong khoảng 00:00 đến 23:59.';
-        return;
-      }
-      timeInput.value = normalizedTime;
-
+      const timeValue = getTimeValue();
       const payload = {
         date: dateInput.value.trim(),
-        time: normalizedTime,
+        time: timeValue,
         category: reasonInput.value.trim(),
         amount: Number(amountInput.value) || 0,
         note: noteInput.value.trim()
@@ -347,8 +378,8 @@
       syncStatus.textContent = 'Đã xóa cache cục bộ.';
     });
 
-    const now = new Date();
-    timeInput.value = normalizeTime(now.toTimeString().slice(0, 5));
+    initTimeSelects();
+    setTimeValue(new Date().toTimeString().slice(0, 5));
     renderAll();
     loadFromSheet();
   </script>
