@@ -12,9 +12,12 @@
     <header class="app-header">
       <div>
         <h1>Quản lý Chi tiêu</h1>
-        <p class="subtitle">Theo dõi thu chi cá nhân &amp; thống kê theo danh mục</p>
+        <p class="subtitle" id="syncStatus">Đang kết nối Google Sheet...</p>
       </div>
-      <button id="resetAllBtn" class="btn btn-danger-outline" type="button">Xóa tất cả</button>
+      <div class="form-actions">
+        <button id="reloadSheetBtn" class="btn btn-ghost" type="button">Đồng bộ Sheet</button>
+        <button id="resetAllBtn" class="btn btn-danger-outline" type="button">Xóa bộ nhớ tạm</button>
+      </div>
     </header>
 
     <section class="summary-grid" aria-label="Tổng quan">
@@ -43,12 +46,20 @@
 
           <label class="field">
             <span>Số tiền (VNĐ)</span>
-            <input id="amountInput" type="number" min="1" step="1000" placeholder="Ví dụ: 50000" required />
+            <input id="amountInput" type="number" min="1" step="1000" placeholder="Ví dụ: 30000" required />
           </label>
 
           <label class="field">
-            <span>Danh mục</span>
-            <select id="categoryInput"></select>
+            <span>Lý do / Danh mục</span>
+            <input id="categoryInput" type="text" list="categorySuggestions" placeholder="Ví dụ: Ăn cơm trưa, Đổ xăng..." required />
+            <datalist id="categorySuggestions">
+              <option value="Ăn uống"></option>
+              <option value="Di chuyển"></option>
+              <option value="Học tập"></option>
+              <option value="Giải trí"></option>
+              <option value="Lương"></option>
+              <option value="Học bổng"></option>
+            </datalist>
           </label>
 
           <label class="field">
@@ -57,13 +68,17 @@
           </label>
 
           <label class="field">
+            <span>Thời gian</span>
+            <input id="timeInput" type="time" />
+          </label>
+
+          <label class="field">
             <span>Ghi chú</span>
-            <input id="noteInput" type="text" placeholder="Ăn trưa, xăng xe, lương..." />
+            <input id="noteInput" type="text" placeholder="Ghi chú thêm..." />
           </label>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary" id="submitBtn">Lưu giao dịch</button>
-            <button type="button" class="btn btn-ghost hidden" id="cancelEditBtn">Hủy sửa</button>
+            <button type="submit" class="btn btn-primary" id="submitBtn">Lưu &amp; gửi lên Sheet</button>
           </div>
         </form>
       </section>
@@ -80,7 +95,7 @@
       <div class="history-header">
         <h2>Lịch sử giao dịch</h2>
         <div class="filters">
-          <input id="searchInput" type="search" placeholder="Tìm ghi chú..." />
+          <input id="searchInput" type="search" placeholder="Tìm ghi chú / lý do..." />
           <select id="filterType">
             <option value="all">Tất cả loại</option>
             <option value="expense">Chỉ chi tiêu</option>
@@ -93,52 +108,36 @@
   </div>
 
   <script>
-    const STORAGE_KEY = 'eco_track_transactions_v1';
-    const CATEGORIES = {
-      expense: ['Ăn uống', 'Di chuyển', 'Học tập', 'Nhà ở', 'Giải trí', 'Khác'],
-      income: ['Lương', 'Học bổng', 'Làm thêm', 'Thưởng', 'Khác']
-    };
+    const API_URL = 'https://script.google.com/macros/s/AKfycbwmBNV_6Paq4Ds3FuxVMorPcrD73TSjhWAKiiIHLXpwUraRt9LHndPbV6m0Z25GQ8vj/exec';
+    const STORAGE_KEY = 'eco_track_sheet_cache_v1';
 
-    const defaultData = [
-      { id: 1, type: 'income', amount: 3000000, category: 'Học bổng', date: new Date().toISOString().slice(0, 10), note: 'Hỗ trợ đầu kỳ' },
-      { id: 2, type: 'expense', amount: 45000, category: 'Ăn uống', date: new Date().toISOString().slice(0, 10), note: 'Cơm trưa' }
-    ];
-
-    let transactions = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || defaultData;
+    let transactions = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     let currentType = 'expense';
-    let editingId = null;
     let chartInstance = null;
 
+    const syncStatus = document.getElementById('syncStatus');
+    const reloadSheetBtn = document.getElementById('reloadSheetBtn');
     const txForm = document.getElementById('txForm');
     const amountInput = document.getElementById('amountInput');
     const categoryInput = document.getElementById('categoryInput');
     const dateInput = document.getElementById('dateInput');
+    const timeInput = document.getElementById('timeInput');
     const noteInput = document.getElementById('noteInput');
-    const submitBtn = document.getElementById('submitBtn');
-    const cancelEditBtn = document.getElementById('cancelEditBtn');
-    const formTitle = document.getElementById('formTitle');
     const txList = document.getElementById('txList');
     const searchInput = document.getElementById('searchInput');
     const filterType = document.getElementById('filterType');
     const resetAllBtn = document.getElementById('resetAllBtn');
 
-    const formatVND = (n) => new Intl.NumberFormat('vi-VN').format(n) + ' ₫';
+    const formatVND = (n) => new Intl.NumberFormat('vi-VN').format(Number(n) || 0) + ' ₫';
 
-    function renderCategories(selected = '') {
-      categoryInput.innerHTML = CATEGORIES[currentType]
-        .map((c) => `<option value="${c}" ${c === selected ? 'selected' : ''}>${c}</option>`)
-        .join('');
-    }
-
-    function setType(type, selectedCategory = '') {
+    function setType(type) {
       currentType = type;
       document.querySelectorAll('.toggle-btn').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.type === type);
       });
-      renderCategories(selectedCategory);
     }
 
-    function saveAndRender() {
+    function saveCacheAndRender() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
       renderSummary();
       renderList();
@@ -146,8 +145,8 @@
     }
 
     function renderSummary() {
-      const income = transactions.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-      const expense = transactions.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+      const income = transactions.filter((t) => t.type === 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
+      const expense = transactions.filter((t) => t.type !== 'income').reduce((s, t) => s + (Number(t.amount) || 0), 0);
       document.getElementById('incomeValue').textContent = formatVND(income);
       document.getElementById('expenseValue').textContent = formatVND(expense);
       document.getElementById('balanceValue').textContent = formatVND(income - expense);
@@ -157,8 +156,10 @@
       const q = searchInput.value.trim().toLowerCase();
       const ft = filterType.value;
       const filtered = transactions.filter((t) => {
-        const matchType = ft === 'all' || t.type === ft;
-        const matchText = !q || (t.note || '').toLowerCase().includes(q) || t.category.toLowerCase().includes(q);
+        const type = t.type === 'income' ? 'income' : 'expense';
+        const matchType = ft === 'all' || type === ft;
+        const text = `${t.category || ''} ${t.note || ''} ${t.date || ''}`.toLowerCase();
+        const matchText = !q || text.includes(q);
         return matchType && matchText;
       });
 
@@ -168,28 +169,30 @@
       }
 
       txList.innerHTML = filtered
-        .map((t) => `
-          <li class="tx-item">
-            <div class="tx-meta">
-              <strong>${t.category}</strong>
-              <span>${t.date}${t.note ? ' • ' + t.note : ''}</span>
-            </div>
-            <div class="tx-right">
-              <span class="amount ${t.type}">${t.type === 'income' ? '+' : '-'}${formatVND(t.amount)}</span>
-              <button class="btn-mini" onclick="startEdit(${t.id})">Sửa</button>
-              <button class="btn-mini danger" onclick="deleteTx(${t.id})">Xóa</button>
-            </div>
-          </li>
-        `)
+        .map((t) => {
+          const isIncome = t.type === 'income';
+          return `
+            <li class="tx-item">
+              <div class="tx-meta">
+                <strong>${t.category || 'Khoản mục'}</strong>
+                <span>${t.date || ''}${t.time ? ' • ' + t.time : ''}${t.note ? ' • ' + t.note : ''}</span>
+              </div>
+              <div class="tx-right">
+                <span class="amount ${isIncome ? 'income' : 'expense'}">${isIncome ? '+' : '-'}${formatVND(t.amount)}</span>
+              </div>
+            </li>
+          `;
+        })
         .join('');
     }
 
     function renderChart() {
       const totals = {};
       transactions
-        .filter((t) => t.type === 'expense')
+        .filter((t) => t.type !== 'income')
         .forEach((t) => {
-          totals[t.category] = (totals[t.category] || 0) + t.amount;
+          const key = (t.category || 'Khác').trim();
+          totals[key] = (totals[key] || 0) + (Number(t.amount) || 0);
         });
 
       const labels = Object.keys(totals);
@@ -210,80 +213,88 @@
       });
     }
 
-    window.startEdit = function (id) {
-      const item = transactions.find((t) => t.id === id);
-      if (!item) return;
-      editingId = id;
-      setType(item.type, item.category);
-      amountInput.value = item.amount;
-      dateInput.value = item.date;
-      noteInput.value = item.note || '';
-      formTitle.textContent = 'Chỉnh sửa giao dịch';
-      submitBtn.textContent = 'Cập nhật';
-      cancelEditBtn.classList.remove('hidden');
-    };
+    async function fetchFromSheet() {
+      syncStatus.textContent = 'Đang tải dữ liệu từ Google Sheet...';
+      try {
+        const res = await fetch(API_URL, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const rows = await res.json();
+        if (Array.isArray(rows)) {
+          transactions = rows.map((r, idx) => ({
+            id: r.row || idx + 1,
+            date: r.date || '',
+            time: r.time || '',
+            category: r.category || '',
+            amount: Number(r.amount) || 0,
+            note: r.note || '',
+            type: r.type === 'income' ? 'income' : 'expense'
+          }));
+          saveCacheAndRender();
+          syncStatus.textContent = `Đã đồng bộ ${transactions.length} dòng từ DB_Eco_track`;
+        }
+      } catch (err) {
+        syncStatus.textContent = 'Không tải được Sheet (đang dùng bộ nhớ tạm).';
+        renderSummary();
+        renderList();
+        renderChart();
+      }
+    }
 
-    window.deleteTx = function (id) {
-      transactions = transactions.filter((t) => t.id !== id);
-      saveAndRender();
-    };
-
-    cancelEditBtn.addEventListener('click', () => {
-      editingId = null;
-      txForm.reset();
-      dateInput.value = new Date().toISOString().slice(0, 10);
-      setType('expense');
-      formTitle.textContent = 'Thêm giao dịch';
-      submitBtn.textContent = 'Lưu giao dịch';
-      cancelEditBtn.classList.add('hidden');
-    });
-
-    txForm.addEventListener('submit', (e) => {
+    txForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const amount = Number(amountInput.value);
       if (!amount || amount <= 0) return;
 
       const payload = {
-        id: editingId ?? Date.now(),
-        type: currentType,
-        amount,
-        category: categoryInput.value,
         date: dateInput.value,
-        note: noteInput.value.trim()
+        time: timeInput.value,
+        category: categoryInput.value.trim(),
+        amount,
+        note: noteInput.value.trim(),
+        type: currentType
       };
 
-      if (editingId !== null) {
-        transactions = transactions.map((t) => (t.id === editingId ? payload : t));
-        editingId = null;
-        formTitle.textContent = 'Thêm giao dịch';
-        submitBtn.textContent = 'Lưu giao dịch';
-        cancelEditBtn.classList.add('hidden');
-      } else {
-        transactions.unshift(payload);
+      transactions.unshift({ id: Date.now(), ...payload });
+      saveCacheAndRender();
+      syncStatus.textContent = 'Đang gửi giao dịch lên Google Sheet...';
+
+      try {
+        await fetch(API_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'add', data: payload })
+        });
+        syncStatus.textContent = 'Đã gửi lên Sheet. Bấm "Đồng bộ Sheet" để xác nhận.';
+      } catch (_) {
+        syncStatus.textContent = 'Đã lưu tạm trên máy, gửi Sheet chưa thành công.';
       }
 
       txForm.reset();
       dateInput.value = new Date().toISOString().slice(0, 10);
       setType(currentType);
-      saveAndRender();
     });
 
     document.querySelectorAll('.toggle-btn').forEach((btn) => {
       btn.addEventListener('click', () => setType(btn.dataset.type));
     });
 
+    reloadSheetBtn.addEventListener('click', fetchFromSheet);
     searchInput.addEventListener('input', renderList);
     filterType.addEventListener('change', renderList);
     resetAllBtn.addEventListener('click', () => {
-      if (confirm('Xóa toàn bộ giao dịch hiện tại?')) {
+      if (confirm('Xóa bộ nhớ tạm trên trình duyệt? (Dữ liệu trong Google Sheet không bị xóa)')) {
         transactions = [];
-        saveAndRender();
+        saveCacheAndRender();
       }
     });
 
     dateInput.value = new Date().toISOString().slice(0, 10);
     setType('expense');
-    saveAndRender();
+    renderSummary();
+    renderList();
+    renderChart();
+    fetchFromSheet();
   </script>
 </body>
 </html>
