@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Eco_track - Lịch Chi tiêu (DB_Eco_track)</title>
+  <title>Eco_track - Quản lý Thu Chi</title>
   <link rel="stylesheet" href="./style.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
@@ -12,7 +12,7 @@
     <header class="app-header">
       <div>
         <h1>Eco_track</h1>
-        <p class="subtitle" id="syncStatus">Đang đồng bộ với Trang tính1...</p>
+        <p class="subtitle" id="syncStatus">Đang kết nối 2 tab Thu &amp; Chi...</p>
       </div>
       <div class="form-actions">
         <button id="reloadSheetBtn" class="btn btn-ghost" type="button">Tải lại Sheet</button>
@@ -20,33 +20,38 @@
       </div>
     </header>
 
-    <section class="summary-grid" aria-label="Tổng quan chi tiêu">
+    <section class="summary-grid" aria-label="Tổng quan tài chính">
       <div class="card summary-card">
-        <span class="label">Tổng chi tiêu</span>
+        <span class="label">Tổng Thu</span>
+        <strong id="totalIncome" class="value income">0đ</strong>
+      </div>
+      <div class="card summary-card">
+        <span class="label">Tổng Chi</span>
         <strong id="totalExpense" class="value expense">0đ</strong>
       </div>
       <div class="card summary-card">
-        <span class="label">Số khoản chi</span>
-        <strong id="totalCount" class="value">0</strong>
-      </div>
-      <div class="card summary-card">
-        <span class="label">Trung bình / ngày</span>
-        <strong id="avgPerDay" class="value">0đ</strong>
+        <span class="label">Chênh lệch (Thu - Chi)</span>
+        <strong id="netBalance" class="value">0đ</strong>
       </div>
     </section>
 
     <main class="main-grid">
       <section class="card">
-        <h2>Thêm khoản chi vào Sheet</h2>
+        <h2>Ghi nhận Thu / Chi mới</h2>
         <form id="txForm" class="tx-form">
+          <div class="type-toggle" role="group" aria-label="Chọn tab lưu">
+            <button type="button" class="toggle-btn active" data-type="expense">Chi tiêu (tab Chi)</button>
+            <button type="button" class="toggle-btn" data-type="income">Thu nhập (tab Thu)</button>
+          </div>
+
           <label class="field">
             <span>Ngày (khớp cột A)</span>
-            <input id="dateInput" type="text" list="dateSuggestions" placeholder="Ví dụ: Thứ 2 (28/12) hoặc 2026-12-27" required />
+            <input id="dateInput" type="text" list="dateSuggestions" placeholder="Ví dụ: Thứ 2 (28/12) hoặc 27/12/2026" required />
             <datalist id="dateSuggestions"></datalist>
           </label>
 
           <div class="field">
-            <span>Thời gian (cột B, 24h: 00:00 – 23:59)</span>
+            <span>Thời gian (24h: 00:00 – 23:59)</span>
             <div class="time-24h-row">
               <select id="hourSelect" aria-label="Giờ (00-23)"></select>
               <span class="time-sep">:</span>
@@ -62,47 +67,45 @@
           </div>
 
           <label class="field">
-            <span>Lý do / Khoản chi (cột C)</span>
+            <span id="reasonLabel">Lý do / Khoản chi</span>
             <input id="reasonInput" type="text" placeholder="Ví dụ: Ăn cơm trưa, Đổ xăng..." required />
           </label>
 
           <label class="field">
-            <span>Số tiền (cột D)</span>
+            <span>Số tiền (VNĐ)</span>
             <input id="amountInput" type="number" min="1000" step="1000" placeholder="Ví dụ: 30000" required />
             <small class="subtitle" id="amountPreview">Xem trước: 0đ</small>
           </label>
 
           <label class="field">
-            <span>Ghi chú (cột E)</span>
+            <span>Ghi chú</span>
             <input id="noteInput" type="text" placeholder="Ghi chú thêm..." />
           </label>
 
           <div class="form-actions">
-            <button type="submit" class="btn btn-primary" id="submitBtn">Ghi thêm dòng vào Sheet</button>
+            <button type="submit" class="btn btn-primary" id="submitBtn">Ghi vào tab Chi</button>
           </div>
         </form>
       </section>
 
       <section class="card">
-        <h2>Thống kê theo lý do / khoản chi</h2>
+        <h2>So sánh Thu - Chi theo ngày</h2>
         <div class="chart-wrap">
-          <canvas id="reasonChart"></canvas>
+          <canvas id="compareChart"></canvas>
         </div>
       </section>
     </main>
 
-    <section class="card">
-      <h2>Chi tiêu theo từng ngày</h2>
-      <div class="chart-wrap chart-wrap-sm">
-        <canvas id="dayChart"></canvas>
-      </div>
-    </section>
-
     <section class="card history-section">
       <div class="history-header">
-        <h2>Nhật ký chi tiêu theo ngày</h2>
+        <h2>Nhật ký Thu - Chi theo từng ngày</h2>
         <div class="filters">
-          <input id="searchInput" type="search" placeholder="Tìm lý do hoặc ghi chú..." />
+          <input id="searchInput" type="search" placeholder="Tìm lý do, nguồn thu, ghi chú..." />
+          <select id="filterType">
+            <option value="all">Cả Thu &amp; Chi</option>
+            <option value="income">Chỉ Thu</option>
+            <option value="expense">Chỉ Chi</option>
+          </select>
           <select id="filterDay">
             <option value="all">Tất cả ngày</option>
           </select>
@@ -114,11 +117,11 @@
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbwmBNV_6Paq4Ds3FuxVMorPcrD73TSjhWAKiiIHLXpwUraRt9LHndPbV6m0Z25GQ8vj/exec';
-    const CACHE_KEY = 'eco_track_db_sheet_v2';
+    const CACHE_KEY = 'eco_track_dual_sheet_v3';
 
     let items = JSON.parse(localStorage.getItem(CACHE_KEY) || '[]');
-    let reasonChart = null;
-    let dayChart = null;
+    let currentType = 'expense';
+    let compareChart = null;
 
     const syncStatus = document.getElementById('syncStatus');
     const reloadSheetBtn = document.getElementById('reloadSheetBtn');
@@ -129,11 +132,14 @@
     const hourSelect = document.getElementById('hourSelect');
     const minuteSelect = document.getElementById('minuteSelect');
     const nowTimeBtn = document.getElementById('nowTimeBtn');
+    const reasonLabel = document.getElementById('reasonLabel');
     const reasonInput = document.getElementById('reasonInput');
     const amountInput = document.getElementById('amountInput');
     const amountPreview = document.getElementById('amountPreview');
     const noteInput = document.getElementById('noteInput');
+    const submitBtn = document.getElementById('submitBtn');
     const searchInput = document.getElementById('searchInput');
+    const filterType = document.getElementById('filterType');
     const filterDay = document.getElementById('filterDay');
     const groupedList = document.getElementById('groupedList');
 
@@ -144,7 +150,6 @@
         const v = String(h).padStart(2, '0');
         return `<option value="${v}">${v}h</option>`;
       }).join('');
-
       minuteSelect.innerHTML = Array.from({ length: 60 }, (_, m) => {
         const v = String(m).padStart(2, '0');
         return `<option value="${v}">${v}p</option>`;
@@ -170,6 +175,28 @@
       return `${hourSelect.value}:${minuteSelect.value}`;
     }
 
+    function setType(type) {
+      currentType = type;
+      document.querySelectorAll('.toggle-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.type === type);
+      });
+      if (type === 'income') {
+        reasonLabel.textContent = 'Nguồn thu / Lý do';
+        reasonInput.placeholder = 'Ví dụ: Lương, Học bổng, Làm thêm...';
+        submitBtn.textContent = 'Ghi vào tab Thu';
+      } else {
+        reasonLabel.textContent = 'Lý do / Khoản chi';
+        reasonInput.placeholder = 'Ví dụ: Ăn cơm trưa, Đổ xăng...';
+        submitBtn.textContent = 'Ghi vào tab Chi';
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
     function groupByDate(list) {
       const map = new Map();
       for (const item of list) {
@@ -180,68 +207,77 @@
       return map;
     }
 
-    function escapeHtml(str) {
-      return String(str || '').replace(/[&<>"']/g, (m) => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[m]));
-    }
-
     function syncDayFilters() {
       const days = [...new Set(items.map((i) => (i.date || '').trim()).filter(Boolean))];
       const current = filterDay.value;
       filterDay.innerHTML = '<option value="all">Tất cả ngày</option>' +
         days.map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
       if (days.includes(current)) filterDay.value = current;
-
       dateSuggestions.innerHTML = days.map((d) => `<option value="${escapeHtml(d)}"></option>`).join('');
     }
 
     function renderSummary() {
-      const total = items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
-      const dayGroups = groupByDate(items);
-      const dayCount = dayGroups.size || 1;
+      const income = items.filter((i) => i.type === 'income').reduce((s, i) => s + (Number(i.amount) || 0), 0);
+      const expense = items.filter((i) => i.type !== 'income').reduce((s, i) => s + (Number(i.amount) || 0), 0);
+      const net = income - expense;
 
-      document.getElementById('totalExpense').textContent = formatVND(total);
-      document.getElementById('totalCount').textContent = String(items.length);
-      document.getElementById('avgPerDay').textContent = formatVND(total / dayCount);
+      document.getElementById('totalIncome').textContent = formatVND(income);
+      document.getElementById('totalExpense').textContent = formatVND(expense);
+      const netEl = document.getElementById('netBalance');
+      netEl.textContent = (net >= 0 ? '+' : '') + formatVND(net);
+      netEl.className = 'value ' + (net >= 0 ? 'income' : 'expense');
     }
 
     function renderGroupedList() {
       const q = searchInput.value.trim().toLowerCase();
+      const ft = filterType.value;
       const selectedDay = filterDay.value;
 
       const filtered = items.filter((i) => {
         const day = (i.date || 'Chưa rõ ngày').trim();
+        const type = i.type === 'income' ? 'income' : 'expense';
+        const matchType = ft === 'all' || type === ft;
         const matchDay = selectedDay === 'all' || day === selectedDay;
         const text = `${i.category || ''} ${i.note || ''} ${day}`.toLowerCase();
-        return matchDay && (!q || text.includes(q));
+        return matchType && matchDay && (!q || text.includes(q));
       });
 
       if (!filtered.length) {
-        groupedList.innerHTML = '<div class="empty">Không có khoản chi phù hợp.</div>';
+        groupedList.innerHTML = '<div class="empty">Không có giao dịch phù hợp.</div>';
         return;
       }
 
       const groups = groupByDate(filtered);
       groupedList.innerHTML = [...groups.entries()].map(([day, rows]) => {
-        const dayTotal = rows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-        const rowsHtml = rows.map((r) => `
-          <div class="tx-item">
-            <div class="tx-meta">
-              <strong>${escapeHtml(r.category || 'Khoản chi')}</strong>
-              <span>${r.time ? escapeHtml(normalizeTime(r.time)) + ' • ' : ''}${escapeHtml(r.note || 'Không có ghi chú')}</span>
+        const dayIncome = rows.filter((r) => r.type === 'income').reduce((s, r) => s + (Number(r.amount) || 0), 0);
+        const dayExpense = rows.filter((r) => r.type !== 'income').reduce((s, r) => s + (Number(r.amount) || 0), 0);
+
+        const rowsHtml = rows.map((r) => {
+          const isIncome = r.type === 'income';
+          return `
+            <div class="tx-item">
+              <div class="tx-meta">
+                <strong>
+                  <span class="badge ${isIncome ? 'badge-income' : 'badge-expense'}">${isIncome ? 'Thu' : 'Chi'}</span>
+                  ${escapeHtml(r.category || (isIncome ? 'Khoản thu' : 'Khoản chi'))}
+                </strong>
+                <span>${r.time ? escapeHtml(normalizeTime(r.time)) + ' • ' : ''}${escapeHtml(r.note || 'Không có ghi chú')}</span>
+              </div>
+              <div class="tx-right">
+                <span class="amount ${isIncome ? 'income' : 'expense'}">${isIncome ? '+' : '-'}${formatVND(r.amount)}</span>
+              </div>
             </div>
-            <div class="tx-right">
-              <span class="amount expense">${formatVND(r.amount)}</span>
-            </div>
-          </div>
-        `).join('');
+          `;
+        }).join('');
 
         return `
           <div class="day-group">
             <div class="day-group-header">
               <strong>${escapeHtml(day)}</strong>
-              <span class="amount expense">${formatVND(dayTotal)}</span>
+              <div class="day-totals">
+                <span class="income">Thu: +${formatVND(dayIncome)}</span>
+                <span class="expense">Chi: -${formatVND(dayExpense)}</span>
+              </div>
             </div>
             <div class="day-group-list">${rowsHtml}</div>
           </div>
@@ -249,44 +285,23 @@
       }).join('');
     }
 
-    function renderCharts() {
-      const reasonTotals = {};
-      for (const i of items) {
-        const key = (i.category || 'Khác').trim();
-        reasonTotals[key] = (reasonTotals[key] || 0) + (Number(i.amount) || 0);
-      }
+    function renderChart() {
+      const groups = groupByDate(items);
+      const labels = [...groups.keys()];
+      const incomeSeries = labels.map((d) => groups.get(d).filter((r) => r.type === 'income').reduce((s, r) => s + (Number(r.amount) || 0), 0));
+      const expenseSeries = labels.map((d) => groups.get(d).filter((r) => r.type !== 'income').reduce((s, r) => s + (Number(r.amount) || 0), 0));
 
-      const rLabels = Object.keys(reasonTotals);
-      const rData = Object.values(reasonTotals);
-      if (reasonChart) reasonChart.destroy();
-      reasonChart = new Chart(document.getElementById('reasonChart').getContext('2d'), {
-        type: 'doughnut',
-        data: {
-          labels: rLabels.length ? rLabels : ['Chưa có dữ liệu'],
-          datasets: [{
-            data: rData.length ? rData : [1],
-            backgroundColor: ['#ef4444', '#f59e0b', '#3b82f6', '#10b981', '#8b5cf6', '#06b6d4', '#64748b']
-          }]
-        },
-        options: { responsive: true, maintainAspectRatio: false }
-      });
-
-      const dayGroups = groupByDate(items);
-      const dLabels = [...dayGroups.keys()];
-      const dData = dLabels.map((d) => dayGroups.get(d).reduce((s, r) => s + (Number(r.amount) || 0), 0));
-      if (dayChart) dayChart.destroy();
-      dayChart = new Chart(document.getElementById('dayChart').getContext('2d'), {
+      if (compareChart) compareChart.destroy();
+      compareChart = new Chart(document.getElementById('compareChart').getContext('2d'), {
         type: 'bar',
         data: {
-          labels: dLabels.length ? dLabels : ['Chưa có dữ liệu'],
-          datasets: [{
-            label: 'Chi tiêu (đ)',
-            data: dData.length ? dData : [0],
-            backgroundColor: '#2563eb',
-            borderRadius: 6
-          }]
+          labels: labels.length ? labels : ['Chưa có dữ liệu'],
+          datasets: [
+            { label: 'Thu (đ)', data: incomeSeries.length ? incomeSeries : [0], backgroundColor: '#16a34a', borderRadius: 6 },
+            { label: 'Chi (đ)', data: expenseSeries.length ? expenseSeries : [0], backgroundColor: '#dc2626', borderRadius: 6 }
+          ]
         },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        options: { responsive: true, maintainAspectRatio: false }
       });
     }
 
@@ -294,17 +309,18 @@
       syncDayFilters();
       renderSummary();
       renderGroupedList();
-      renderCharts();
+      renderChart();
     }
 
     async function loadFromSheet() {
-      syncStatus.textContent = 'Đang tải dữ liệu từ DB_Eco_track...';
+      syncStatus.textContent = 'Đang tải dữ liệu từ 2 tab Thu & Chi...';
       try {
         const res = await fetch(API_URL, { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const rows = await res.json();
         if (Array.isArray(rows)) {
           items = rows.map((r) => ({
+            type: r.type === 'income' ? 'income' : 'expense',
             date: r.date || '',
             time: r.time ? normalizeTime(r.time) : '',
             category: r.category || '',
@@ -312,13 +328,17 @@
             note: r.note || ''
           }));
           localStorage.setItem(CACHE_KEY, JSON.stringify(items));
-          syncStatus.textContent = `Đã đồng bộ ${items.length} khoản chi từ Trang tính1`;
+          syncStatus.textContent = `Đã đồng bộ ${items.length} dòng (Thu & Chi) từ DB_Eco_track`;
         }
       } catch (e) {
         syncStatus.textContent = 'Không kết nối được Sheet, đang hiển thị cache.';
       }
       renderAll();
     }
+
+    document.querySelectorAll('.toggle-btn').forEach((btn) => {
+      btn.addEventListener('click', () => setType(btn.dataset.type));
+    });
 
     amountInput.addEventListener('input', () => {
       amountPreview.textContent = 'Xem trước: ' + formatVND(amountInput.value);
@@ -329,16 +349,15 @@
     });
 
     nowTimeBtn.addEventListener('click', () => {
-      const now = new Date();
-      setTimeValue(now.toTimeString().slice(0, 5));
+      setTimeValue(new Date().toTimeString().slice(0, 5));
     });
 
     txForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const timeValue = getTimeValue();
       const payload = {
+        type: currentType,
         date: dateInput.value.trim(),
-        time: timeValue,
+        time: getTimeValue(),
         category: reasonInput.value.trim(),
         amount: Number(amountInput.value) || 0,
         note: noteInput.value.trim()
@@ -348,7 +367,7 @@
       items.push(payload);
       localStorage.setItem(CACHE_KEY, JSON.stringify(items));
       renderAll();
-      syncStatus.textContent = 'Đang ghi thêm dòng vào Google Sheet...';
+      syncStatus.textContent = `Đang ghi vào tab ${currentType === 'income' ? 'Thu' : 'Chi'}...`;
 
       try {
         await fetch(API_URL, {
@@ -357,7 +376,7 @@
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ action: 'add', data: payload })
         });
-        syncStatus.textContent = 'Đã gửi lên Sheet. Bấm "Tải lại Sheet" sau vài giây để kiểm tra.';
+        syncStatus.textContent = `Đã gửi lên tab ${currentType === 'income' ? 'Thu' : 'Chi'}. Bấm "Tải lại Sheet" để xác nhận.`;
       } catch (_) {
         syncStatus.textContent = 'Đã lưu tạm ở cache, gửi Sheet thất bại.';
       }
@@ -370,6 +389,7 @@
 
     reloadSheetBtn.addEventListener('click', loadFromSheet);
     searchInput.addEventListener('input', renderGroupedList);
+    filterType.addEventListener('change', renderGroupedList);
     filterDay.addEventListener('change', renderGroupedList);
     clearCacheBtn.addEventListener('click', () => {
       localStorage.removeItem(CACHE_KEY);
@@ -380,6 +400,7 @@
 
     initTimeSelects();
     setTimeValue(new Date().toTimeString().slice(0, 5));
+    setType('expense');
     renderAll();
     loadFromSheet();
   </script>
